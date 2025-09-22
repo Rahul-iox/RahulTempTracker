@@ -1,0 +1,744 @@
+ <!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RahulTempTracker - Weather Information Across India</title>
+    <meta name="description" content="Find accurate weather information for any location across India. Get current weather, forecasts, and interactive maps.">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        * {
+            font-family: 'Inter', sans-serif;
+        }
+        
+        .weather-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .forecast-card {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .glass-effect {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .dark .glass-effect {
+            background: rgba(31, 41, 55, 0.95);
+            border: 1px solid rgba(75, 85, 99, 0.3);
+        }
+        
+        .animate-float {
+            animation: float 3s ease-in-out infinite;
+        }
+        
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+        
+        .weather-icon {
+            filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.2));
+        }
+        
+        .map-container {
+            height: 400px;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+        }
+        
+        .search-suggestions {
+            max-height: 200px;
+            overflow-y: auto;
+            scrollbar-width: thin;
+        }
+        
+        .search-suggestions::-webkit-scrollbar {
+            width: 4px;
+        }
+        
+        .search-suggestions::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 2px;
+        }
+        
+        .search-suggestions::-webkit-scrollbar-thumb {
+            background: #c1c1c1;
+            border-radius: 2px;
+        }
+        
+        .favorite-btn {
+            transition: all 0.3s ease;
+        }
+        
+        .favorite-btn:hover {
+            transform: scale(1.1);
+        }
+        
+        .notification-toast {
+            transform: translateX(100%);
+            transition: transform 0.3s ease;
+        }
+        
+        .notification-toast.show {
+            transform: translateX(0);
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen transition-colors duration-300">
+    <!-- Header -->
+    <header class="glass-effect shadow-lg sticky top-0 z-50">
+        <div class="container mx-auto px-4 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 bg-gradient-to-r from-blue-500 to-purple-600 rounded-lg flex items-center justify-center">
+                        <i class="fas fa-thermometer-half text-white text-lg"></i>
+                    </div>
+                    <h1 class="text-2xl font-bold text-gray-800 dark:text-white">RahulTempTracker</h1>
+                </div>
+                
+                <div class="flex items-center space-x-4">
+                    <button id="darkModeToggle" class="p-2 rounded-lg bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors">
+                        <i class="fas fa-moon text-gray-600 dark:text-gray-300"></i>
+                    </button>
+                    
+                    <div class="hidden md:flex items-center space-x-4 text-sm text-gray-600 dark:text-gray-300">
+                        <div class="flex items-center space-x-2">
+                            <i class="fas fa-phone text-blue-500"></i>
+                            <span>8260882047</span>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <i class="fas fa-envelope text-blue-500"></i>
+                            <span>paleirahul5@gmail.com</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="container mx-auto px-4 py-8">
+        <!-- Search Section -->
+        <div class="max-w-2xl mx-auto mb-8">
+            <div class="glass-effect rounded-2xl p-6 shadow-xl">
+                <h2 class="text-xl font-semibold text-gray-800 dark:text-white mb-4 text-center">
+                    Find Weather Information Across India
+                </h2>
+                
+                <div class="relative">
+                    <div class="flex">
+                        <input 
+                            type="text" 
+                            id="searchInput" 
+                            placeholder="Search by city, state, pin code, or coordinates..."
+                            class="flex-1 px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-l-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-gray-700 text-gray-800 dark:text-white"
+                        >
+                        <button 
+                            id="searchBtn" 
+                            class="px-6 py-3 bg-gradient-to-r from-blue-500 to-purple-600 text-white rounded-r-lg hover:from-blue-600 hover:to-purple-700 transition-all duration-300 flex items-center space-x-2"
+                        >
+                            <i class="fas fa-search"></i>
+                            <span>Search</span>
+                        </button>
+                    </div>
+                    
+                    <!-- Search Suggestions -->
+                    <div id="searchSuggestions" class="absolute top-full left-0 right-0 bg-white dark:bg-gray-700 rounded-lg shadow-lg mt-1 hidden z-10">
+                        <div class="search-suggestions p-2"></div>
+                    </div>
+                </div>
+                
+                <div class="flex justify-center mt-4">
+                    <button 
+                        id="getCurrentLocation" 
+                        class="flex items-center space-x-2 px-4 py-2 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-gray-600 rounded-lg transition-colors"
+                    >
+                        <i class="fas fa-location-arrow"></i>
+                        <span>Use Current Location</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Weather Display -->
+        <div id="weatherDisplay" class="hidden">
+            <!-- Current Weather -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+                <div class="lg:col-span-2">
+                    <div class="weather-card rounded-2xl p-6 text-white shadow-xl">
+                        <div class="flex items-center justify-between mb-4">
+                            <div>
+                                <h3 id="currentLocation" class="text-2xl font-bold mb-1"></h3>
+                                <p id="currentDate" class="text-blue-100"></p>
+                            </div>
+                            <button id="favoriteBtn" class="favorite-btn text-2xl text-yellow-300 hover:text-yellow-400">
+                                <i class="far fa-heart"></i>
+                            </button>
+                        </div>
+                        
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center space-x-4">
+                                <div id="weatherIcon" class="text-6xl animate-float weather-icon"></div>
+                                <div>
+                                    <div id="currentTemp" class="text-5xl font-bold mb-2"></div>
+                                    <div id="weatherDescription" class="text-xl text-blue-100 capitalize"></div>
+                                </div>
+                            </div>
+                            
+                            <div class="text-right">
+                                <div class="grid grid-cols-2 gap-4 text-sm">
+                                    <div class="flex items-center space-x-2">
+                                        <i class="fas fa-tint text-blue-200"></i>
+                                        <span id="humidity"></span>
+                                    </div>
+                                    <div class="flex items-center space-x-2">
+                                        <i class="fas fa-wind text-blue-200"></i>
+                                        <span id="windSpeed"></span>
+                                    </div>
+                                    <div class="flex items-center space-x-2">
+                                        <i class="fas fa-sun text-yellow-200"></i>
+                                        <span id="sunrise"></span>
+                                    </div>
+                                    <div class="flex items-center space-x-2">
+                                        <i class="fas fa-moon text-gray-200"></i>
+                                        <span id="sunset"></span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="space-y-4">
+                    <button id="shareBtn" class="w-full bg-green-500 hover:bg-green-600 text-white py-3 px-4 rounded-lg transition-colors flex items-center justify-center space-x-2">
+                        <i class="fas fa-share-alt"></i>
+                        <span>Share Weather</span>
+                    </button>
+                    
+                    <button id="notificationBtn" class="w-full bg-orange-500 hover:bg-orange-600 text-white py-3 px-4 rounded-lg transition-colors flex items-center justify-center space-x-2">
+                        <i class="fas fa-bell"></i>
+                        <span>Enable Notifications</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 7-Day Forecast -->
+            <div class="glass-effect rounded-2xl p-6 shadow-xl mb-8">
+                <h3 class="text-xl font-semibold text-gray-800 dark:text-white mb-4 flex items-center space-x-2">
+                    <i class="fas fa-calendar-alt text-blue-500"></i>
+                    <span>7-Day Forecast</span>
+                </h3>
+                
+                <div id="forecastContainer" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4"></div>
+            </div>
+
+            <!-- Interactive Map -->
+            <div class="glass-effect rounded-2xl p-6 shadow-xl mb-8">
+                <h3 class="text-xl font-semibold text-gray-800 dark:text-white mb-4 flex items-center space-x-2">
+                    <i class="fas fa-map-marked-alt text-blue-500"></i>
+                    <span>Location Map</span>
+                </h3>
+                
+                <div id="map" class="map-container"></div>
+            </div>
+
+            <!-- Temperature Trend Chart -->
+            <div class="glass-effect rounded-2xl p-6 shadow-xl">
+                <h3 class="text-xl font-semibold text-gray-800 dark:text-white mb-4 flex items-center space-x-2">
+                    <i class="fas fa-chart-line text-blue-500"></i>
+                    <span>Temperature Trend</span>
+                </h3>
+                
+                <div id="temperatureChart" class="h-64 flex items-center justify-center text-gray-500 dark:text-gray-400">
+                    <div class="text-center">
+                        <i class="fas fa-chart-line text-4xl mb-2"></i>
+                        <p>Temperature trend chart will appear here</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Favorites Section -->
+        <div id="favoritesSection" class="glass-effect rounded-2xl p-6 shadow-xl mt-8">
+            <h3 class="text-xl font-semibold text-gray-800 dark:text-white mb-4 flex items-center space-x-2">
+                <i class="fas fa-heart text-red-500"></i>
+                <span>Favorite Locations</span>
+            </h3>
+            
+            <div id="favoritesList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div class="text-center text-gray-500 dark:text-gray-400 py-8">
+                    <i class="fas fa-heart text-4xl mb-2"></i>
+                    <p>No favorite locations yet. Search for a location and add it to favorites!</p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="glass-effect mt-16 py-8">
+        <div class="container mx-auto px-4">
+            <div class="text-center">
+                <div class="flex items-center justify-center space-x-3 mb-4">
+                    <div class="w-8 h-8 bg-gradient-to-r from-blue-500 to-purple-600 rounded-lg flex items-center justify-center">
+                        <i class="fas fa-thermometer-half text-white"></i>
+                    </div>
+                    <h3 class="text-xl font-bold text-gray-800 dark:text-white">RahulTempTracker</h3>
+                </div>
+                
+                <div class="flex flex-col md:flex-row items-center justify-center space-y-2 md:space-y-0 md:space-x-8 mb-4">
+                    <div class="flex items-center space-x-2 text-gray-600 dark:text-gray-300">
+                        <i class="fas fa-phone text-blue-500"></i>
+                        <span>8260882047</span>
+                    </div>
+                    <div class="flex items-center space-x-2 text-gray-600 dark:text-gray-300">
+                        <i class="fas fa-envelope text-blue-500"></i>
+                        <span>paleirahul5@gmail.com</span>
+                    </div>
+                </div>
+                
+                <p class="text-gray-500 dark:text-gray-400 text-sm">
+                    © 2024 RahulTempTracker. Accurate weather information across India.
+                </p>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Notification Toast -->
+    <div id="notificationToast" class="fixed top-4 right-4 bg-green-500 text-white px-6 py-3 rounded-lg shadow-lg notification-toast z-50">
+        <div class="flex items-center space-x-2">
+            <i class="fas fa-check-circle"></i>
+            <span id="toastMessage"></span>
+        </div>
+    </div>
+
+    <script>
+        // Global variables
+        let map;
+        let currentWeatherData = null;
+        let favorites = JSON.parse(localStorage.getItem('weatherFavorites')) || [];
+        
+        // Weather API configuration (Demo mode - replace with actual API key)
+        const API_KEY = 'demo_key'; // Replace with actual OpenWeatherMap API key
+        const BASE_URL = 'https://api.openweathermap.org/data/2.5';
+        
+        // Indian cities for autocomplete
+        const indianCities = [
+            'Mumbai, Maharashtra', 'Delhi, Delhi', 'Bangalore, Karnataka', 'Hyderabad, Telangana',
+            'Ahmedabad, Gujarat', 'Chennai, Tamil Nadu', 'Kolkata, West Bengal', 'Surat, Gujarat',
+            'Pune, Maharashtra', 'Jaipur, Rajasthan', 'Lucknow, Uttar Pradesh', 'Kanpur, Uttar Pradesh',
+            'Nagpur, Maharashtra', 'Indore, Madhya Pradesh', 'Thane, Maharashtra', 'Bhopal, Madhya Pradesh',
+            'Visakhapatnam, Andhra Pradesh', 'Pimpri-Chinchwad, Maharashtra', 'Patna, Bihar', 'Vadodara, Gujarat',
+            'Ghaziabad, Uttar Pradesh', 'Ludhiana, Punjab', 'Agra, Uttar Pradesh', 'Nashik, Maharashtra',
+            'Faridabad, Haryana', 'Meerut, Uttar Pradesh', 'Rajkot, Gujarat', 'Kalyan-Dombivali, Maharashtra',
+            'Vasai-Virar, Maharashtra', 'Varanasi, Uttar Pradesh', 'Srinagar, Jammu and Kashmir', 'Aurangabad, Maharashtra',
+            'Dhanbad, Jharkhand', 'Amritsar, Punjab', 'Navi Mumbai, Maharashtra', 'Allahabad, Uttar Pradesh',
+            'Ranchi, Jharkhand', 'Howrah, West Bengal', 'Coimbatore, Tamil Nadu', 'Jabalpur, Madhya Pradesh',
+            'Gwalior, Madhya Pradesh', 'Vijayawada, Andhra Pradesh', 'Jodhpur, Rajasthan', 'Madurai, Tamil Nadu',
+            'Raipur, Chhattisgarh', 'Kota, Rajasthan', 'Chandigarh, Chandigarh', 'Guwahati, Assam',
+            'Solapur, Maharashtra', 'Hubli-Dharwad, Karnataka', 'Tiruchirappalli, Tamil Nadu', 'Bareilly, Uttar Pradesh'
+        ];
+        
+        // Initialize the application
+        document.addEventListener('DOMContentLoaded', function() {
+            initializeApp();
+            setupEventListeners();
+            loadFavorites();
+        });
+        
+        function initializeApp() {
+            // Initialize map
+            map = L.map('map').setView([20.5937, 78.9629], 5); // Center of India
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(map);
+            
+            // Set current date
+            document.getElementById('currentDate').textContent = new Date().toLocaleDateString('en-IN', {
+                weekday: 'long',
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric'
+            });
+        }
+        
+        function setupEventListeners() {
+            // Search functionality
+            document.getElementById('searchBtn').addEventListener('click', handleSearch);
+            document.getElementById('searchInput').addEventListener('keypress', function(e) {
+                if (e.key === 'Enter') handleSearch();
+            });
+            
+            // Search input for autocomplete
+            document.getElementById('searchInput').addEventListener('input', handleSearchInput);
+            
+            // Current location
+            document.getElementById('getCurrentLocation').addEventListener('click', getCurrentLocation);
+            
+            // Dark mode toggle
+            document.getElementById('darkModeToggle').addEventListener('click', toggleDarkMode);
+            
+            // Favorite button
+            document.getElementById('favoriteBtn').addEventListener('click', toggleFavorite);
+            
+            // Share button
+            document.getElementById('shareBtn').addEventListener('click', shareWeather);
+            
+            // Notification button
+            document.getElementById('notificationBtn').addEventListener('click', toggleNotifications);
+            
+            // Click outside to close suggestions
+            document.addEventListener('click', function(e) {
+                if (!e.target.closest('#searchInput') && !e.target.closest('#searchSuggestions')) {
+                    document.getElementById('searchSuggestions').classList.add('hidden');
+                }
+            });
+        }
+        
+        function handleSearchInput(e) {
+            const query = e.target.value.toLowerCase();
+            const suggestions = document.querySelector('#searchSuggestions .search-suggestions');
+            
+            if (query.length < 2) {
+                document.getElementById('searchSuggestions').classList.add('hidden');
+                return;
+            }
+            
+            const matches = indianCities.filter(city => 
+                city.toLowerCase().includes(query)
+            ).slice(0, 5);
+            
+            if (matches.length > 0) {
+                suggestions.innerHTML = matches.map(city => 
+                    `<div class="p-2 hover:bg-gray-100 dark:hover:bg-gray-600 cursor-pointer rounded" onclick="selectSuggestion('${city}')">${city}</div>`
+                ).join('');
+                document.getElementById('searchSuggestions').classList.remove('hidden');
+            } else {
+                document.getElementById('searchSuggestions').classList.add('hidden');
+            }
+        }
+        
+        function selectSuggestion(city) {
+            document.getElementById('searchInput').value = city;
+            document.getElementById('searchSuggestions').classList.add('hidden');
+            handleSearch();
+        }
+        
+        async function handleSearch() {
+            const query = document.getElementById('searchInput').value.trim();
+            if (!query) return;
+            
+            showLoading();
+            
+            try {
+                // Demo weather data (replace with actual API call)
+                const weatherData = generateDemoWeatherData(query);
+                displayWeatherData(weatherData);
+                updateMap(weatherData.coord.lat, weatherData.coord.lon, weatherData.name);
+                showNotification('Weather data loaded successfully!');
+            } catch (error) {
+                console.error('Error fetching weather data:', error);
+                showNotification('Error loading weather data. Please try again.', 'error');
+            }
+        }
+        
+        function generateDemoWeatherData(location) {
+            // Generate realistic demo data for Indian cities
+            const temp = Math.floor(Math.random() * 20) + 20; // 20-40°C
+            const humidity = Math.floor(Math.random() * 40) + 40; // 40-80%
+            const windSpeed = Math.floor(Math.random() * 15) + 5; // 5-20 km/h
+            
+            const weatherConditions = [
+                { main: 'Clear', description: 'clear sky', icon: '☀️' },
+                { main: 'Clouds', description: 'few clouds', icon: '⛅' },
+                { main: 'Rain', description: 'light rain', icon: '🌧️' },
+                { main: 'Thunderstorm', description: 'thunderstorm', icon: '⛈️' },
+                { main: 'Mist', description: 'mist', icon: '🌫️' }
+            ];
+            
+            const condition = weatherConditions[Math.floor(Math.random() * weatherConditions.length)];
+            
+            return {
+                name: location.split(',')[0],
+                main: {
+                    temp: temp,
+                    humidity: humidity,
+                    feels_like: temp + Math.floor(Math.random() * 6) - 3
+                },
+                weather: [condition],
+                wind: {
+                    speed: windSpeed
+                },
+                sys: {
+                    sunrise: new Date().setHours(6, 0, 0, 0),
+                    sunset: new Date().setHours(18, 30, 0, 0)
+                },
+                coord: {
+                    lat: 20.5937 + (Math.random() - 0.5) * 20,
+                    lon: 78.9629 + (Math.random() - 0.5) * 30
+                }
+            };
+        }
+        
+        function displayWeatherData(data) {
+            currentWeatherData = data;
+            
+            // Update current weather
+            document.getElementById('currentLocation').textContent = data.name;
+            document.getElementById('currentTemp').textContent = `${Math.round(data.main.temp)}°C`;
+            document.getElementById('weatherDescription').textContent = data.weather[0].description;
+            document.getElementById('weatherIcon').textContent = data.weather[0].icon;
+            document.getElementById('humidity').textContent = `${data.main.humidity}%`;
+            document.getElementById('windSpeed').textContent = `${data.wind.speed} km/h`;
+            document.getElementById('sunrise').textContent = new Date(data.sys.sunrise).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+            document.getElementById('sunset').textContent = new Date(data.sys.sunset).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+            
+            // Update favorite button
+            updateFavoriteButton();
+            
+            // Generate and display forecast
+            displayForecast();
+            
+            // Show weather display
+            document.getElementById('weatherDisplay').classList.remove('hidden');
+            
+            // Scroll to weather display
+            document.getElementById('weatherDisplay').scrollIntoView({ behavior: 'smooth' });
+        }
+        
+        function displayForecast() {
+            const container = document.getElementById('forecastContainer');
+            const forecast = [];
+            
+            // Generate 7-day forecast
+            for (let i = 1; i <= 7; i++) {
+                const date = new Date();
+                date.setDate(date.getDate() + i);
+                
+                const temp = Math.floor(Math.random() * 15) + 20;
+                const conditions = ['☀️', '⛅', '🌧️', '⛈️', '🌫️'];
+                const condition = conditions[Math.floor(Math.random() * conditions.length)];
+                
+                forecast.push({
+                    date: date,
+                    temp: temp,
+                    icon: condition,
+                    day: date.toLocaleDateString('en-IN', { weekday: 'short' })
+                });
+            }
+            
+            container.innerHTML = forecast.map(day => `
+                <div class="forecast-card rounded-lg p-4 text-center text-white">
+                    <div class="font-semibold mb-2">${day.day}</div>
+                    <div class="text-2xl mb-2">${day.icon}</div>
+                    <div class="font-bold">${day.temp}°C</div>
+                </div>
+            `).join('');
+        }
+        
+        function updateMap(lat, lon, name) {
+            map.setView([lat, lon], 10);
+            
+            // Clear existing markers
+            map.eachLayer(layer => {
+                if (layer instanceof L.Marker) {
+                    map.removeLayer(layer);
+                }
+            });
+            
+            // Add new marker
+            L.marker([lat, lon])
+                .addTo(map)
+                .bindPopup(`<b>${name}</b><br>Current weather location`)
+                .openPopup();
+        }
+        
+        function getCurrentLocation() {
+            if (navigator.geolocation) {
+                showLoading();
+                navigator.geolocation.getCurrentPosition(
+                    position => {
+                        const { latitude, longitude } = position.coords;
+                        // In a real app, you'd reverse geocode these coordinates
+                        document.getElementById('searchInput').value = `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+                        handleSearch();
+                    },
+                    error => {
+                        console.error('Geolocation error:', error);
+                        showNotification('Unable to get your location. Please search manually.', 'error');
+                    }
+                );
+            } else {
+                showNotification('Geolocation is not supported by this browser.', 'error');
+            }
+        }
+        
+        function toggleDarkMode() {
+            document.body.classList.toggle('dark');
+            const isDark = document.body.classList.contains('dark');
+            
+            if (isDark) {
+                document.body.className = document.body.className.replace('from-blue-50 to-indigo-100', 'from-gray-900 to-gray-800');
+                document.querySelector('#darkModeToggle i').className = 'fas fa-sun text-yellow-400';
+            } else {
+                document.body.className = document.body.className.replace('from-gray-900 to-gray-800', 'from-blue-50 to-indigo-100');
+                document.querySelector('#darkModeToggle i').className = 'fas fa-moon text-gray-600';
+            }
+            
+            localStorage.setItem('darkMode', isDark);
+        }
+        
+        function toggleFavorite() {
+            if (!currentWeatherData) return;
+            
+            const location = currentWeatherData.name;
+            const existingIndex = favorites.findIndex(fav => fav.name === location);
+            
+            if (existingIndex > -1) {
+                favorites.splice(existingIndex, 1);
+                document.querySelector('#favoriteBtn i').className = 'far fa-heart';
+                showNotification('Removed from favorites');
+            } else {
+                favorites.push({
+                    name: location,
+                    temp: currentWeatherData.main.temp,
+                    icon: currentWeatherData.weather[0].icon,
+                    timestamp: Date.now()
+                });
+                document.querySelector('#favoriteBtn i').className = 'fas fa-heart';
+                showNotification('Added to favorites');
+            }
+            
+            localStorage.setItem('weatherFavorites', JSON.stringify(favorites));
+            loadFavorites();
+        }
+        
+        function updateFavoriteButton() {
+            if (!currentWeatherData) return;
+            
+            const isFavorite = favorites.some(fav => fav.name === currentWeatherData.name);
+            document.querySelector('#favoriteBtn i').className = isFavorite ? 'fas fa-heart' : 'far fa-heart';
+        }
+        
+        function loadFavorites() {
+            const container = document.getElementById('favoritesList');
+            
+            if (favorites.length === 0) {
+                container.innerHTML = `
+                    <div class="col-span-full text-center text-gray-500 dark:text-gray-400 py-8">
+                        <i class="fas fa-heart text-4xl mb-2"></i>
+                        <p>No favorite locations yet. Search for a location and add it to favorites!</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            container.innerHTML = favorites.map(fav => `
+                <div class="forecast-card rounded-lg p-4 text-center text-white cursor-pointer hover:scale-105 transition-transform" onclick="searchFavorite('${fav.name}')">
+                    <div class="font-semibold mb-2">${fav.name}</div>
+                    <div class="text-3xl mb-2">${fav.icon}</div>
+                    <div class="font-bold">${Math.round(fav.temp)}°C</div>
+                    <button onclick="event.stopPropagation(); removeFavorite('${fav.name}')" class="mt-2 text-red-300 hover:text-red-100">
+                        <i class="fas fa-trash-alt"></i>
+                    </button>
+                </div>
+            `).join('');
+        }
+        
+        function searchFavorite(name) {
+            document.getElementById('searchInput').value = name;
+            handleSearch();
+        }
+        
+        function removeFavorite(name) {
+            favorites = favorites.filter(fav => fav.name !== name);
+            localStorage.setItem('weatherFavorites', JSON.stringify(favorites));
+            loadFavorites();
+            updateFavoriteButton();
+            showNotification('Removed from favorites');
+        }
+        
+        function shareWeather() {
+            if (!currentWeatherData) return;
+            
+            const shareText = `Check out the weather in ${currentWeatherData.name}: ${Math.round(currentWeatherData.main.temp)}°C, ${currentWeatherData.weather[0].description}. Get weather updates at RahulTempTracker!`;
+            
+            if (navigator.share) {
+                navigator.share({
+                    title: 'Weather Update',
+                    text: shareText,
+                    url: window.location.href
+                });
+            } else {
+                // Fallback to copying to clipboard
+                navigator.clipboard.writeText(shareText).then(() => {
+                    showNotification('Weather info copied to clipboard!');
+                });
+            }
+        }
+        
+        function toggleNotifications() {
+            if ('Notification' in window) {
+                if (Notification.permission === 'granted') {
+                    showNotification('Notifications are already enabled!');
+                } else if (Notification.permission !== 'denied') {
+                    Notification.requestPermission().then(permission => {
+                        if (permission === 'granted') {
+                            showNotification('Notifications enabled successfully!');
+                            // In a real app, you'd set up periodic weather notifications here
+                        }
+                    });
+                } else {
+                    showNotification('Notifications are blocked. Please enable them in browser settings.', 'error');
+                }
+            } else {
+                showNotification('Notifications are not supported in this browser.', 'error');
+            }
+        }
+        
+        function showLoading() {
+            // Simple loading indication
+            document.getElementById('searchBtn').innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span>Loading...</span>';
+        }
+        
+        function hideLoading() {
+            document.getElementById('searchBtn').innerHTML = '<i class="fas fa-search"></i> <span>Search</span>';
+        }
+        
+        function showNotification(message, type = 'success') {
+            const toast = document.getElementById('notificationToast');
+            const messageEl = document.getElementById('toastMessage');
+            
+            messageEl.textContent = message;
+            toast.className = `fixed top-4 right-4 px-6 py-3 rounded-lg shadow-lg notification-toast z-50 ${
+                type === 'error' ? 'bg-red-500' : 'bg-green-500'
+            } text-white`;
+            
+            toast.classList.add('show');
+            
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+            
+            hideLoading();
+        }
+        
+        // Initialize dark mode from localStorage
+        if (localStorage.getItem('darkMode') === 'true') {
+            toggleDarkMode();
+        }
+    </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'98330846427a854c',t:'MTc1ODU1NzAwNi4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
